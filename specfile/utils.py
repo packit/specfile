@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Shared, general-purpose helpers used across the library: EVR/NEVR/NEVRA comparison
+and parsing, source filename extraction, and internal parsing utilities.
+"""
+
 import collections
 import re
 import sys
@@ -77,6 +82,18 @@ class EVR(collections.abc.Hashable):
 
     @classmethod
     def from_string(cls, evr: str) -> "EVR":
+        """
+        Parses an EVR string in the `[epoch:]version[-release]` format.
+
+        Args:
+            evr: EVR string to parse.
+
+        Returns:
+            New instance of #EVR class.
+
+        Raises:
+            SpecfileException: If the string is not a valid EVR.
+        """
         m = re.match(f"^{cls._regex}$", evr)
         if not m:
             raise SpecfileException("Invalid EVR string.")
@@ -151,6 +168,18 @@ class NEVR(EVR):
 
     @classmethod
     def from_string(cls, nevr: str) -> "NEVR":
+        """
+        Parses a NEVR string in the `name-[epoch:]version-release` format.
+
+        Args:
+            nevr: NEVR string to parse.
+
+        Returns:
+            New instance of #NEVR class.
+
+        Raises:
+            SpecfileException: If the string is not a valid NEVR.
+        """
         m = re.match(f"^{cls._regex}$", nevr)
         if not m:
             raise SpecfileException("Invalid NEVR string.")
@@ -235,6 +264,18 @@ class NEVRA(NEVR):
 
     @classmethod
     def from_string(cls, nevra: str) -> "NEVRA":
+        """
+        Parses a NEVRA string in the `name-[epoch:]version-release.arch` format.
+
+        Args:
+            nevra: NEVRA string to parse.
+
+        Returns:
+            New instance of #NEVRA class.
+
+        Raises:
+            SpecfileException: If the string is not a valid NEVRA.
+        """
         m = re.match(f"^{cls._regex}$", nevra)
         if not m:
             raise SpecfileException("Invalid NEVRA string.")

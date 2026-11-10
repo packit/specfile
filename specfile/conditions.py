@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Resolving `%if`/`%ifarch`/`%ifos` conditions (and their `%elif`/`%else`/`%endif`
+counterparts) to determine which spec file lines are part of a false branch.
+"""
+
 import re
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
@@ -22,7 +27,7 @@ def resolve_expression(
         keyword: Condition keyword, e.g. _%if_ or _%ifarch_.
         expression: Expression string or a whitespace-delimited list
             of arches/OSes in case keyword is a variant of _%ifarch_/_%ifos_.
-        context: `Specfile` instance that defines the context for macro expansions.
+        context: #Specfile instance that defines the context for macro expansions.
 
     Returns:
         Resolved expression as a boolean value.
@@ -73,7 +78,7 @@ def process_conditions(
         lines: List of lines in a spec file.
         macro_definitions: Parsed macro definitions to be used to prevent parsing conditions
             inside their bodies (and most likely failing).
-        context: `Specfile` instance that defines the context for macro expansions.
+        context: #Specfile instance that defines the context for macro expansions.
 
     Returns:
         List of tuples in the form of (line, validity).

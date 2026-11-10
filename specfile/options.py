@@ -1,6 +1,12 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Options of a macro invocation (e.g. `%setup -n %{name}-%{version}` or a `%package`
+section header), tokenized and exposed both as a mapping of flags and as a
+sequence of positional arguments.
+"""
+
 import collections
 import re
 import string
@@ -13,10 +19,19 @@ from specfile.value_parser import StringLiteral, ValueParser
 
 
 class TokenType(Enum):
+    """Type of a single #Token in an option string."""
+
     DEFAULT = auto()
+    """Unquoted token, e.g. an option flag or a positional argument."""
+
     WHITESPACE = auto()
+    """Whitespace separating other tokens."""
+
     QUOTED = auto()
+    """Token enclosed in single quotes."""
+
     DOUBLE_QUOTED = auto()
+    """Token enclosed in double quotes."""
 
 
 class Token(collections.abc.Hashable):
@@ -76,7 +91,7 @@ class Positionals(collections.abc.MutableSequence):
         Initializes a positionals object.
 
         Args:
-            options: `Options` instance this object is tied with.
+            options: #Options instance this object is tied with.
         """
         self._options = options
 
@@ -90,6 +105,7 @@ class Positionals(collections.abc.MutableSequence):
         return list(self) == other
 
     def __len__(self) -> int:
+        """Returns the number of positional arguments."""
         return len(self._get_items())
 
     @overload
@@ -101,6 +117,16 @@ class Positionals(collections.abc.MutableSequence):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a positional argument or a slice of positional arguments by position.
+        Numeric values are returned as `int`.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching value, or a list of values in case of a slice.
+        """
         items = self._get_items()
         if isinstance(i, slice):
             result = []
@@ -121,6 +147,14 @@ class Positionals(collections.abc.MutableSequence):
         pass
 
     def __setitem__(self, i, item):
+        """
+        Sets value of a positional argument or a slice of positional arguments
+        by position.
+
+        Args:
+            i: Index or slice.
+            item: New value(s).
+        """
         items = self._get_items()
         if isinstance(i, slice):
             for i0, i1 in enumerate(range(len(items))[i]):
@@ -129,6 +163,13 @@ class Positionals(collections.abc.MutableSequence):
             self._options._tokens[items[i]].value = str(item)
 
     def __delitem__(self, i: Union[int, slice]) -> None:
+        """
+        Deletes a positional argument or a slice of positional arguments by position.
+
+        Args:
+            i: Index or slice.
+        """
+
         def delete(index):
             tokens = self._options._tokens
             if index == 0:
@@ -417,6 +458,7 @@ class Options(collections.abc.MutableMapping):
             del self._tokens[i]
 
     def __len__(self) -> int:
+        """Returns the number of distinct options that are actually present."""
         return len(
             {
                 t.value[1]
@@ -429,24 +471,57 @@ class Options(collections.abc.MutableMapping):
         )
 
     def __getitem__(self, key: str) -> Union[bool, int, str]:
+        """
+        Gets value of an option. Equivalent to attribute-style access (e.g. `options.n`).
+
+        Args:
+            key: Option character.
+
+        Returns:
+            `True`/`False` for a flag, or the option's argument (`int` if numeric,
+            `str` otherwise).
+
+        Raises:
+            KeyError: If the option is not recognized (not part of `optstring`).
+        """
         try:
             return getattr(self, key)
         except AttributeError:
             raise KeyError(key)
 
     def __setitem__(self, key: str, item: Union[bool, int, str]) -> None:
+        """
+        Sets value of an option. Equivalent to attribute-style access (e.g. `options.n = 1`).
+
+        Args:
+            key: Option character.
+            item: New value, `True`/`False` for a flag or the new argument otherwise.
+
+        Raises:
+            KeyError: If the option is not recognized (not part of `optstring`).
+        """
         try:
             return setattr(self, key, item)
         except AttributeError:
             raise KeyError(key)
 
     def __delitem__(self, key: str) -> None:
+        """
+        Removes an option. Equivalent to attribute-style access (e.g. `del options.n`).
+
+        Args:
+            key: Option character.
+
+        Raises:
+            KeyError: If the option is not recognized (not part of `optstring`).
+        """
         try:
             return delattr(self, key)
         except AttributeError:
             raise KeyError(key)
 
     def __iter__(self) -> Iterator[str]:
+        """Iterates over characters of options that are actually present, in `optstring` order."""
         for option in self.optstring.replace(":", ""):
             i, _ = self._find_option(option)
             if i is not None:

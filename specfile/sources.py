@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Sources and patches, backed either by #Source/#Patch tags or by entries
+in `%sourcelist`/`%patchlist` sections, exposed through a single unified sequence.
+"""
+
 import collections
 import re
 import urllib.parse
@@ -73,7 +78,7 @@ class Source(ABC):
 
 
 class TagSource(Source):
-    """Class that represents a source backed by a spec file tag."""
+    """Class that represents a #Source backed by a spec file tag."""
 
     def __init__(self, tag: Tag, number: Optional[int] = None) -> None:
         """
@@ -170,14 +175,14 @@ class TagSource(Source):
 
 
 class ListSource(Source):
-    """Class that represents a source backed by a line in a _%sourcelist_ section."""
+    """Class that represents a #Source backed by a line in a _%sourcelist_ section."""
 
     def __init__(self, source: SourcelistEntry, number: int) -> None:
         """
         Initializes a list source object.
 
         Args:
-            source: `Sourcelist` entry that this source represents.
+            source: #Sourcelist entry that this source represents.
             number: Source number.
         """
         self._source = source
@@ -235,7 +240,8 @@ class ListSource(Source):
 
 
 class Sources(collections.abc.MutableSequence):
-    """Class that represents a sequence of all sources."""
+    """Class that represents a sequence of all #Source instances, backed by #Source tags
+    and entries in `%sourcelist` sections."""
 
     prefix: str = "Source"
     tag_class: type = TagSource
@@ -259,7 +265,7 @@ class Sources(collections.abc.MutableSequence):
             allow_duplicates: Whether to allow duplicate entries when adding new sources.
             default_to_implicit_numbering: Use implicit numbering (no source numbers) by default.
             default_source_number_digits: Default number of digits in a source number.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
         """
         self._tags = tags
         self._sourcelists = sourcelists
@@ -292,6 +298,15 @@ class Sources(collections.abc.MutableSequence):
         )
 
     def __contains__(self, location: object) -> bool:
+        """
+        Determines if there is a source with the specified location.
+
+        Args:
+            location: Location to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         items = self._get_items()
         if not items:
             return False
@@ -300,11 +315,21 @@ class Sources(collections.abc.MutableSequence):
     def __add__(
         self, other: Union[Source, Iterable[Source], "Sources"]
     ) -> List[Source]:
+        """
+        Concatenates sources with another source or sequence of sources.
+
+        Args:
+            other: #Source instance or a sequence of sources to append.
+
+        Returns:
+            New list combining this sequence and `other`.
+        """
         if isinstance(other, Source):
             return list(self) + [other]
         return list(self) + list(other)
 
     def __len__(self) -> int:
+        """Returns the total number of sources, backed by tags or `%sourcelist` entries."""
         return len(self._get_items())
 
     @overload
@@ -316,6 +341,15 @@ class Sources(collections.abc.MutableSequence):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a source or a slice of sources by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #Source instance, or a list of sources in case of a slice.
+        """
         items = self._get_items()
         if isinstance(i, slice):
             return list(zip(*items[i]))[0]
@@ -331,6 +365,13 @@ class Sources(collections.abc.MutableSequence):
         pass
 
     def __setitem__(self, i, item):
+        """
+        Sets location of a source or a slice of sources by position.
+
+        Args:
+            i: Index or slice.
+            item: New location(s).
+        """
         items = self._get_items()
         if isinstance(i, slice):
             for i0, i1 in enumerate(range(len(items))[i]):
@@ -339,6 +380,12 @@ class Sources(collections.abc.MutableSequence):
             items[i][0].location = item
 
     def __delitem__(self, i: Union[int, slice]) -> None:
+        """
+        Deletes a source or a slice of sources by position.
+
+        Args:
+            i: Index or slice.
+        """
         items = self._get_items()
         if isinstance(i, slice):
             for _, container, index in reversed(items[i]):
@@ -353,7 +400,7 @@ class Sources(collections.abc.MutableSequence):
 
         Returns:
             List of tuples in the form of (source, container, index),
-            where source is an instance of `TagSource` representing a tag,
+            where source is an instance of #TagSource representing a tag,
             container is the container the tag is part of and index
             is its index within that container.
         """
@@ -378,7 +425,7 @@ class Sources(collections.abc.MutableSequence):
 
         Returns:
             List of tuples in the form of (source, container, index),
-            where source is an instance of `TagSource` or `ListSource`
+            where source is an instance of #TagSource or #ListSource
             representing a source, container is the container the source
             is part of and index is its index within that container.
         """
@@ -658,7 +705,8 @@ class ListPatch(ListSource, Patch):
 
 
 class Patches(Sources):
-    """Class that represents a sequence of all patches."""
+    """Class that represents a sequence of all #Patch instances, backed by #Patch tags
+    and entries in `%patchlist` sections."""
 
     prefix: str = "Patch"
     tag_class: type = TagPatch

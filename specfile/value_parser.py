@@ -1,6 +1,13 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Low-level, non-expanding parser for RPM macro syntax, producing a tree of #Node
+instances (macro substitutions, shell/expression expansions, conditional expansions).
+Used internally wherever a value needs to be inspected or selectively rewritten
+without fully expanding its macros.
+"""
+
 import itertools
 import re
 from abc import ABC
@@ -184,6 +191,12 @@ class ConditionalMacroExpansion(Node):
 
 
 class ValueParser:
+    """
+    Class for parsing values (tag values, macro definition bodies, ...) into #Node
+    instances representing macro substitutions and expansions, without actually
+    expanding them.
+    """
+
     @classmethod
     def flatten(cls, nodes: List[Node]) -> Generator[Node, None, None]:
         """
@@ -347,7 +360,7 @@ class ValueParser:
                 and tags.
             flippable_entities: Names of entities that can be enabled/disabled,
                 i.e. macro definitions. Must be a subset of modifiable_entities.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
 
         Returns:
             Tuple in the form of (constructed regex, corresponding template, entities to flip).

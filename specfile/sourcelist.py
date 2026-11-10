@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Entries of `%sourcelist`/`%patchlist` sections, the list-based alternative to
+numbered #Source/#Patch tags.
+"""
+
 import copy
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, overload
 
@@ -23,7 +28,7 @@ class SourcelistEntry:
 
     Attributes:
         location: Literal location of the source/patch as stored in the spec file.
-        comments: List of comments associated with the source/patch.
+        comments: #Comments associated with the source/patch.
         valid: Whether the entry is not located in a false branch of a condition.
     """
 
@@ -39,9 +44,9 @@ class SourcelistEntry:
 
         Args:
             location: Literal location of the source/patch as stored in the spec file.
-            comments: List of comments associated with the source/patch.
+            comments: #Comments associated with the source/patch.
             valid: Whether the entry is not located in a false branch of a condition.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
         """
         self.location = location
         self.comments = comments.copy()
@@ -116,12 +121,23 @@ class Sourcelist(UserList[SourcelistEntry]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets an entry or a slice of entries by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #SourcelistEntry instance, or a new #Sourcelist instance
+            in case of a slice.
+        """
         if isinstance(i, slice):
             return Sourcelist(self.data[i], self._remainder)
         else:
             return self.data[i]
 
     def copy(self) -> "Sourcelist":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     @classmethod
@@ -132,11 +148,11 @@ class Sourcelist(UserList[SourcelistEntry]):
         Parses a section into sources/patches.
 
         Args:
-            section: _%sourcelist_/_%patchlist_ section.
-            context: `Specfile` instance that defines the context for macro expansions.
+            section: _%sourcelist_/_%patchlist_ #Section.
+            context: #Specfile instance that defines the context for macro expansions.
 
         Returns:
-            New instance of `Sourcelist` class.
+            New instance of #Sourcelist class.
         """
         macro_definitions = MacroDefinitions.parse(list(section))
         lines = process_conditions(list(section), macro_definitions, context)

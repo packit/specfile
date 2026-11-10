@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Tags (and their associated comments) that make up a `%package` #Section, i.e. the preamble
+or a subpackage definition.
+"""
+
 import copy
 import itertools
 import re
@@ -69,11 +74,11 @@ class Comment:
 
 class Comments(UserList[Comment]):
     """
-    Class that represents comments associated with a tag, that is consecutive comment lines
+    Class that represents comments associated with a #Tag, that is consecutive comment lines
     located directly above a tag definition.
 
     Attributes:
-        data: List of individual comments.
+        data: List of individual #Comment instances.
     """
 
     def __init__(
@@ -100,6 +105,15 @@ class Comments(UserList[Comment]):
         return f"Comments({self.data!r}, {self._preceding_lines!r})"
 
     def __contains__(self, item: object) -> bool:
+        """
+        Determines if the specified comment is present.
+
+        Args:
+            item: #Comment instance or comment text to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         if isinstance(item, str):
             return item in [c.text for c in self.data]
         return item in self.data
@@ -118,6 +132,15 @@ class Comments(UserList[Comment]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a comment or a slice of comments by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #Comment instance, or a new #Comments instance in case of a slice.
+        """
         if isinstance(i, slice):
             return Comments(self.data[i], self._preceding_lines)
         else:
@@ -134,6 +157,14 @@ class Comments(UserList[Comment]):
         pass
 
     def __setitem__(self, i, item):
+        """
+        Sets a comment or a slice of comments by position. Setting a plain string replaces
+        only the text of the matching comment(s), keeping their prefix.
+
+        Args:
+            i: Index or slice.
+            item: Replacement #Comment instance(s) or comment text.
+        """
         if isinstance(i, slice):
             for i0, i1 in enumerate(range(len(self.data))[i]):
                 if isinstance(item[i0], str):
@@ -147,24 +178,61 @@ class Comments(UserList[Comment]):
                 self.data[i] = item
 
     def copy(self) -> "Comments":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def append(self, item: Union[Comment, str]) -> None:
+        """
+        Appends a new comment. A plain string is wrapped in a #Comment
+        with the default prefix.
+
+        Args:
+            item: #Comment instance or comment text.
+        """
         if isinstance(item, str):
             item = Comment(item)
         self.data.append(item)
 
     def insert(self, i: int, item: Union[Comment, str]) -> None:
+        """
+        Inserts a new comment at the specified position. A plain string is wrapped
+        in a #Comment with the default prefix.
+
+        Args:
+            i: Position to insert the comment at.
+            item: #Comment instance or comment text.
+        """
         if isinstance(item, str):
             item = Comment(item)
         self.data.insert(i, item)
 
     def index(self, item: Union[Comment, str], *args: Any) -> int:
+        """
+        Finds the position of the specified comment.
+
+        Args:
+            item: #Comment instance or comment text to look for.
+            args: Optional start and stop positions limiting the search,
+                same as for `list.index()`.
+
+        Returns:
+            Index of the matching comment.
+
+        Raises:
+            ValueError: If there is no match.
+        """
         if isinstance(item, str):
             return [c.text for c in self.data].index(item, *args)
         return self.data.index(item, *args)
 
     def extend(self, other: Union[Iterable[Comment], Iterable[str]]) -> None:
+        """
+        Appends multiple comments at once. Plain strings are wrapped in #Comment
+        instances with the default prefix.
+
+        Args:
+            other: Iterable of #Comment instances or comment texts.
+        """
         for item in other:
             if isinstance(item, str):
                 item = Comment(item)
@@ -179,7 +247,7 @@ class Comments(UserList[Comment]):
             lines: List of lines that precede a tag definition.
 
         Returns:
-            New instance of `Comments` class.
+            New instance of #Comments class.
         """
         comment_regex = re.compile(r"^(\s*#\s*)(.*)$")
         comments: List[Comment] = []
@@ -193,6 +261,12 @@ class Comments(UserList[Comment]):
         return cls(comments, preceding_lines)
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs lines that precede a tag definition from comments.
+
+        Returns:
+            List of reconstructed lines.
+        """
         return self._preceding_lines + [str(i) for i in self.data]
 
 
@@ -203,7 +277,7 @@ class Tag:
     Attributes:
         name: Name of the tag.
         value: Literal value of the tag as stored in the spec file.
-        comments: List of comments associated with the tag.
+        comments: #Comments associated with the tag.
     """
 
     def __init__(
@@ -229,7 +303,7 @@ class Tag:
             valid: Whether the tag is not located in a false branch of a condition.
             prefix: Characters preceding the tag on a line.
             suffix: Characters following the tag on a line.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
         """
         name_regexes = [
             re.compile(get_tag_name_regex(t), re.IGNORECASE) for t in TAG_NAMES
@@ -307,7 +381,7 @@ class Tag:
         Gets position of this tag in a section.
 
         Args:
-            container: `Tags` instance that contains this tag.
+            container: #Tags instance that contains this tag.
 
         Returns:
             Position expressed as line number (starting from 0).
@@ -335,7 +409,7 @@ class Tags(UserList[Tag]):
     ```
 
     Attributes:
-        data: List of individual tags.
+        data: List of individual #Tag instances.
     """
 
     def __init__(
@@ -366,12 +440,29 @@ class Tags(UserList[Tag]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a tag or a slice of tags by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #Tag instance, or a new #Tags instance in case of a slice.
+        """
         if isinstance(i, slice):
             return Tags(self.data[i], self._remainder)
         else:
             return self.data[i]
 
     def __delitem__(self, i: Union[SupportsIndex, slice]) -> None:
+        """
+        Deletes a tag or a slice of tags by position, preserving comments
+        of the surrounding tags.
+
+        Args:
+            i: Index or slice.
+        """
+
         def delete(index):
             preceding_lines = self.data[index].comments._preceding_lines[:]
             del self.data[index]
@@ -404,6 +495,16 @@ class Tags(UserList[Tag]):
             delete(i)
 
     def __contains__(self, name: object) -> bool:
+        """
+        Determines if there is a tag with the specified name, case-insensitively.
+        Used to support attribute-style access, see #Tags.
+
+        Args:
+            name: Name of the tag to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         try:
             # use parent's __getattribute__() so this method can be called from __getattr__()
             data = super().__getattribute__("data")
@@ -439,9 +540,32 @@ class Tags(UserList[Tag]):
             raise AttributeError(name)
 
     def copy(self) -> "Tags":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def get(self, name: str, position: Optional[int] = None) -> Tag:
+        """
+        Gets a tag with the specified name. Equivalent to attribute-style access
+        (e.g. `tags.url`), but usable with names that aren't valid Python identifiers.
+
+        Args:
+            name: Name of the tag to find.
+            position: Optional position in the spec file, see #Tags.find().
+
+        Returns:
+            Matching #Tag instance.
+
+        Raises:
+            ValueError: If there is no match.
+
+        Example:
+        ```python
+        with specfile.tags() as tags:
+            # useful when the tag name is only known at runtime
+            tag_name = "URL"
+            print(tags.get(tag_name).expanded_value)
+        ```
+        """
         return self.data[self.find(name, position)]
 
     def find(self, name: str, position: Optional[int] = None) -> int:
@@ -476,6 +600,14 @@ class Tags(UserList[Tag]):
         return first_match
 
     def insert(self, i: int, item: Tag) -> None:
+        """
+        Inserts a new tag at the specified position, taking care not to make it
+        part of a preceding condition block.
+
+        Args:
+            i: Position to insert the tag at.
+            item: #Tag instance to insert.
+        """
         if i > len(self.data):
             i = len(self.data)
         if i < len(self.data):
@@ -497,11 +629,11 @@ class Tags(UserList[Tag]):
         Parses a section into tags.
 
         Args:
-            section: Section to parse.
-            context: `Specfile` instance that defines the context for macro expansions.
+            section: #Section to parse.
+            context: #Specfile instance that defines the context for macro expansions.
 
         Returns:
-            New instance of `Tags` class.
+            New instance of #Tags class.
         """
 
         def pop(lines):

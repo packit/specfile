@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The `%prep` section, modeled as a sequence of `%setup`/`%patch`/`%autosetup`/`%autopatch`
+macro invocations.
+"""
+
 import collections
 import copy
 import re
@@ -15,6 +20,16 @@ from specfile.utils import UserList, split_conditional_macro_expansion
 
 
 def valid_prep_macro(name: str) -> bool:
+    """
+    Determines if a name refers to a recognized _%prep_ macro, for use in
+    attribute-style access (e.g. `prep.autosetup`, `prep.patch0`).
+
+    Args:
+        name: Name to check, without the leading '%'.
+
+    Returns:
+        `True` if the name is recognized, `False` otherwise.
+    """
     return name in ("setup", "autosetup", "autopatch") or name.startswith("patch")
 
 
@@ -24,7 +39,7 @@ class PrepMacro(ABC):
 
     Attributes:
         name: Literal name of the macro.
-        options: Options of the macro.
+        options: #Options of the macro.
     """
 
     CANONICAL_NAME: str
@@ -45,7 +60,7 @@ class PrepMacro(ABC):
 
         Args:
             name: Literal name of the macro.
-            options: Options of the macro.
+            options: #Options of the macro.
             delimiter: Delimiter separating name and option string.
             prefix: Characters preceding the macro on a line.
             suffix: Characters following the macro on a line.
@@ -83,6 +98,12 @@ class PrepMacro(ABC):
         )
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs lines that make up this macro, including preceding lines.
+
+        Returns:
+            List of reconstructed lines.
+        """
         options = str(self.options)
         # ensure delimiter is not empty when there are any options
         if options and not self._delimiter:
@@ -183,6 +204,16 @@ class PrepMacros(UserList[PrepMacro]):
         return f"PrepMacros({self.data!r}, {self._remainder!r})"
 
     def __contains__(self, item: object) -> bool:
+        """
+        Determines if there is a macro matching the specified class or literal name.
+        `"%patch"` matches any `%patch` macro regardless of number.
+
+        Args:
+            item: #PrepMacro subclass, or literal macro name to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         if isinstance(item, type):
             return any(isinstance(m, item) for m in self.data)
         return any(
@@ -199,12 +230,28 @@ class PrepMacros(UserList[PrepMacro]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a macro or a slice of macros by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #PrepMacro instance, or a new #PrepMacros instance in case of a slice.
+        """
         if isinstance(i, slice):
             return PrepMacros(self.data[i], self._remainder)
         else:
             return self.data[i]
 
     def __delitem__(self, i: Union[SupportsIndex, slice]) -> None:
+        """
+        Deletes a macro or a slice of macros by position.
+
+        Args:
+            i: Index or slice.
+        """
+
         def delete(index):
             preceding_lines = self.data[index]._preceding_lines.copy()
             del self.data[index]
@@ -238,15 +285,34 @@ class PrepMacros(UserList[PrepMacro]):
             raise AttributeError(name)
 
     def copy(self) -> "PrepMacros":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def find(self, name: str) -> int:
+        """
+        Finds a macro with the specified literal name.
+
+        Args:
+            name: Literal name of the macro to find (e.g. "%patch0").
+
+        Returns:
+            Index of the matching macro.
+
+        Raises:
+            ValueError: If there is no match.
+        """
         for i, macro in enumerate(self.data):
             if macro.name == name:
                 return i
         raise ValueError
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs section lines from macros.
+
+        Returns:
+            List of reconstructed lines.
+        """
         result = []
         for macro in self.data:
             result.extend(macro.get_raw_data())
@@ -275,6 +341,16 @@ class Prep(collections.abc.Container):
         return f"Prep({self.macros!r})"
 
     def __contains__(self, item: object) -> bool:
+        """
+        Determines if there is a macro matching the specified class or literal name,
+        see #PrepMacros.__contains__().
+
+        Args:
+            item: #PrepMacro subclass, or literal macro name to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         return item in self.macros
 
     def __getattr__(self, name: str) -> PrepMacro:
@@ -299,16 +375,10 @@ class Prep(collections.abc.Container):
         Args:
             number: Optional macro number.
             old_style_number: Whether the number should be part of macro name.
-            P: The _-P_ option (patch number).
-            p: The _-p_ option (strip number).
-            R: The _-R_ option (reverse).
-            E: The _-E_ option (remove empty files).
-            b: The _-b_ option (backup).
-            z: The _-z_ option (suffix).
-            F: The _-F_ option (fuzz factor).
-            d: The _-d_ option (working directory).
-            o: The _-o_ option (output file).
-            Z: The _-Z_ option (set UTC times).
+            kwargs: Options of the _%patch_ macro: P (patch number), p (strip number),
+                R (reverse), E (remove empty files), b (backup), z (suffix),
+                F (fuzz factor), d (working directory), o (output file),
+                Z (set UTC times).
         """
         name = PatchMacro.CANONICAL_NAME
         options = Options([], PatchMacro.OPTSTRING, PatchMacro.DEFAULTS)
@@ -353,13 +423,13 @@ class Prep(collections.abc.Container):
     @classmethod
     def parse(cls, section: Section) -> "Prep":
         """
-        Parses a section into a `Prep` object.
+        Parses a section into a #Prep object.
 
         Args:
             section: _%prep_ section.
 
         Returns:
-            New instance of `Prep` class.
+            New instance of #Prep class.
         """
         macro_regex = re.compile(
             r"(?P<m>%(setup|patch\d*|autopatch|autosetup))(?P<d>\s*)(?P<o>.*?)$"
@@ -405,7 +475,7 @@ class Prep(collections.abc.Container):
 
     def get_raw_section_data(self) -> List[str]:
         """
-        Reconstructs section data from `Prep` object.
+        Reconstructs section data from #Prep object.
 
         Returns:
             List of lines forming the reconstructed section data.
