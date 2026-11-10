@@ -1,6 +1,8 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""All exceptions raised by this library."""
+
 from typing import List
 
 

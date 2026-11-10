@@ -1,6 +1,12 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Removal of potentially unsafe constructs (shell expansions, impure Lua macros,
+%include/%load/%uncompress directives) from spec file content, used by
+`Specfile(sanitize=True)`.
+"""
+
 import argparse
 import re
 import shlex
@@ -166,63 +172,106 @@ _CUT_PARSER.add_argument("-b", default=None)
 
 
 class Sanitizer:
+    """
+    Class for removing potentially unsafe constructs (shell expansions and impure Lua
+    macros) from spec file content, used when a #Specfile is instantiated with
+    `sanitize=True`.
+    """
+
     @staticmethod
     def sanitize_shell_expansion(body: str) -> str:
         """
         Sanitize a shell expansion body. Replaces commonly used patterns with builtin macros
-        or Lua expressions. Covered patterns are:
+        or Lua expressions:
 
-        - Substring extraction:
-            `%(c=%{commit}; echo ${c:0:7})` → `%{sub %{commit} 1 7}`
-        - Bash string replacement:
-            `%(v=%{version}; echo ${v//./_})` → `%{lua:
-               print((rpm.expand("%{version}"):gsub("%.", "_")))}`
-        - Case conversion:
-            `%(v=%{name}; echo ${v,,})` → `%{lower:%{name}}`
-        - Suffix removal:
-            `%(v=%{version}; echo ${v%%%%.*})` → `%{lua:
-               local v=rpm.expand("%{version}")
-               print(v:match("^(.-)%.") or v)}`
-        - Prefix removal:
-            `%(v=%{version}; echo ${v##*.})` → `%{lua:
-               local v=rpm.expand("%{version}")
-               print(v:match(".*%.(.*)") or v)}`
-        - Pipe to tr:
-            `%(echo %{name} | tr [:upper:] [:lower:])` → `%{lower:%{name}}`
-        - Pipe to sed:
-            `%(echo %{version} | sed 's/\\./-/g')` → `%{lua:
-               print((rpm.expand("%{version}"):gsub("%.", "-")))}`
-        - Pipe to awk:
-            `%(echo %{version} | awk -F. '{print $1}')` → `%{lua:
-               local v=rpm.expand("%{version}") local t={}
-               for f in v:gmatch("[^%.]+") do t[#t+1]=f end
-               print(t[1])}`
-        - Pipe to cut:
-            `%(echo %{version} | cut -d. -f3)` → `%{lua:
-               local v=rpm.expand("%{version}") local i=0
-               for f in v:gmatch("[^%.]+") do i=i+1
-               if i==3 then print(f) break end end}`
-        - Herestring variants of the above:
-            `%(cut -d. -f3 <<< %{version})` → same as above
-        - Bash array field extraction:
-            `%(v=%{version}; a=(${v//./ }); echo ${a[2]})` → same as above
-        - Date formatting:
-            `%(date +"%Y%m%d")` → `%{lua:print(os.date("%Y%m%d"))}`
-        - Arithmetic:
-            `%(echo $((%{__isa_bits}+2)))` → `%[%{__isa_bits}+2]`
-        - Basename / dirname:
-            `%(basename %{_python3_include})` → `%{lua:
-               print((rpm.expand("%{_python3_include}"):match("[^/]+$")))}`
-        - String comparison:
-            `%(test "%{_libdir}" != "%{_prefix}/lib" && echo 1 || echo 0)` → `%{lua:
-               print(rpm.expand("%{_libdir}") ~= rpm.expand("%{_prefix}/lib") and "1" or "0")}`
-        - Printf truncation:
-            `%(printf %%.7s %commit)` → `%{sub %{commit} 1 7}`
-        - Printf float formatting:
-            `%(LANG=C printf "%.4f" %{cpan_ver})` → `%{lua:
-               print(string.format("%%.4f", tonumber(rpm.expand("%{cpan_ver}"))))}`
-        - Simple echo concatenation:
-            `%(echo %{version} -beta)` → `%{version} -beta`
+        ```
+        Substring extraction:
+            %(c=%{commit}; echo ${c:0:7})
+            -> %{sub %{commit} 1 7}
+
+        Bash string replacement:
+            %(v=%{version}; echo ${v//./_})
+            -> %{lua:
+                  print((rpm.expand("%{version}"):gsub("%.", "_")))}
+
+        Case conversion:
+            %(v=%{name}; echo ${v,,})
+            -> %{lower:%{name}}
+
+        Suffix removal:
+            %(v=%{version}; echo ${v%%%%.*})
+            -> %{lua:
+                  local v=rpm.expand("%{version}")
+                  print(v:match("^(.-)%.") or v)}
+
+        Prefix removal:
+            %(v=%{version}; echo ${v##*.})
+            -> %{lua:
+                  local v=rpm.expand("%{version}")
+                  print(v:match(".*%.(.*)") or v)}
+
+        Pipe to tr:
+            %(echo %{name} | tr [:upper:] [:lower:])
+            -> %{lower:%{name}}
+
+        Pipe to sed:
+            %(echo %{version} | sed 's/\\./-/g')
+            -> %{lua:
+                  print((rpm.expand("%{version}"):gsub("%.", "-")))}
+
+        Pipe to awk:
+            %(echo %{version} | awk -F. '{print $1}')
+            -> %{lua:
+                  local v=rpm.expand("%{version}") local t={} local n=0
+                  for f in v:gmatch("[^%.]+") do n=n+1 t[n]=f end
+                  print(t[1])}
+
+        Pipe to cut:
+            %(echo %{version} | cut -d. -f3)
+            -> %{lua:
+                  local v=rpm.expand("%{version}") local i=0
+                  for f in v:gmatch("[^%.]+") do i=i+1
+                  if i==3 then print(f) break end end}
+
+        Herestring variants of the above:
+            %(cut -d. -f3 <<< %{version})
+            -> same as above
+
+        Bash array field extraction:
+            %(v=%{version}; a=(${v//./ }); echo ${a[2]})
+            -> same as above
+
+        Date formatting:
+            %(date +"%Y%m%d")
+            -> %{lua:print(os.date("%Y%m%d"))}
+
+        Arithmetic:
+            %(echo $((%{__isa_bits}+2)))
+            -> %[%{__isa_bits}+2]
+
+        Basename / dirname:
+            %(basename %{_python3_include})
+            -> %{lua:
+                  print((rpm.expand("%{_python3_include}"):match("[^/]+$")))}
+
+        String comparison:
+            %(test "%{_libdir}" != "%{_prefix}/lib" && echo 1 || echo 0)
+            -> %{lua:
+                  print(rpm.expand("%{_libdir}") ~= rpm.expand("%{_prefix}/lib") and "1" or "0")}
+
+        Printf truncation:
+            %(printf %%.7s %commit)
+            -> %{sub %{commit} 1 7}
+
+        Printf float formatting:
+            %(LANG=C printf "%.4f" %{cpan_ver})
+            -> %{lua:
+                  print(string.format("%%.4f", tonumber(rpm.expand("%{cpan_ver}"))))}
+
+        Simple echo concatenation:
+            %(echo %{version} -beta)
+            -> %{version} -beta
+        ```
 
         Args:
             body: Shell expansion body to sanitize.
@@ -886,6 +935,17 @@ class Sanitizer:
 
     @staticmethod
     def is_lua_safe(code):
+        """
+        Determines if a piece of Lua code is free of identifiers that could access
+        the filesystem, network, environment or other external state.
+
+        Args:
+            code: Lua code to check.
+
+        Returns:
+            `True` if the code is considered safe, `False` otherwise.
+        """
+
         def strip_lua_comments(code):
             """Strip Lua comments while preserving string literals.
 

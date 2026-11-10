@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The `%changelog` section: parsing and assembling individual entries, in both the
+standard RPM style and the openSUSE/SUSE detached style.
+"""
+
 import copy
 import datetime
 import getpass
@@ -186,7 +191,7 @@ class ChangelogEntry:
     @property
     def evr(self) -> Optional[EVR]:
         """
-        EVR (epoch, version, release) of the entry.
+        #EVR (epoch, version, release) of the entry.
 
         Parsing is best effort, RPM doesn't impose any format on the text
         following the timestamp.
@@ -318,20 +323,19 @@ class ChangelogEntry:
         Assembles a changelog entry.
 
         Args:
-            timestamp: Timestamp of the entry.
-                Supply `datetime` rather than `date` for extended format.
-                openSUSE-style changelog entries mandate extended format, so if a `date`
-                is supplied, the timestamp will be set to noon of that day.
+            timestamp: Timestamp of the entry. Supply a `datetime` rather than a plain
+                date for extended format. openSUSE-style entries require extended
+                format, so a plain date is bumped to noon of that day automatically.
             author: Author of the entry.
             content: List of lines forming the content of the entry.
-            evr: EVR (epoch, version, release) of the entry.
-                Ignored if `style` is `ChangelogStyle.openSUSE`.
+            evr: EVR (epoch, version, release) of the entry. Ignored for the
+                openSUSE style.
             day_of_month_padding: Padding to apply to day of month in the timestamp.
             append_newline: Whether the entry should be followed by an empty line.
             style: Which style of changelog should be created.
 
         Returns:
-            New instance of `ChangelogEntry` class.
+            New instance of this class.
         """
         weekday = WEEKDAYS[timestamp.weekday()]
         month = MONTHS[timestamp.month - 1]
@@ -416,12 +420,29 @@ class Changelog(UserList[ChangelogEntry]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets an entry or a slice of entries by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #ChangelogEntry instance, or a new #Changelog instance
+            in case of a slice.
+        """
         if isinstance(i, slice):
             return Changelog(self.data[i], self._predecessor)
         else:
             return self.data[i]
 
     def __delitem__(self, i: Union[SupportsIndex, slice]) -> None:
+        """
+        Deletes an entry or a slice of entries by position.
+
+        Args:
+            i: Index or slice.
+        """
+
         def delete(index):
             following_lines = self.data[index]._following_lines.copy()
             del self.data[index]
@@ -437,6 +458,7 @@ class Changelog(UserList[ChangelogEntry]):
             delete(i)
 
     def copy(self) -> "Changelog":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def filter(
@@ -495,10 +517,10 @@ class Changelog(UserList[ChangelogEntry]):
         Parses a `%changelog` section.
 
         Args:
-            section: Section to parse.
+            section: #Section to parse.
 
         Returns:
-            New instance of `Changelog` class.
+            New instance of #Changelog class.
         """
 
         def extract_following_lines(content: List[str]) -> List[str]:

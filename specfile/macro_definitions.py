@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Macro definitions (`%global`/`%define`) found anywhere in the spec file, as opposed
+to the active macro context handled by `specfile.macros`.
+"""
+
 import copy
 import re
 from enum import Enum, auto
@@ -39,7 +44,7 @@ class MacroDefinition:
         body: Macro body.
         is_global: Whether the macro is defined using _%global_ rather than _%define_.
         commented_out: Whether the definition is commented out.
-        comment_out_style: Style of commenting out. See `CommentOutStyle`.
+        comment_out_style: Style of commenting out. See #CommentOutStyle.
         valid: Whether the definition is not located in a false branch of a condition.
     """
 
@@ -63,7 +68,7 @@ class MacroDefinition:
             body: Macro body.
             is_global: Whether the macro is defined using _%global_ rather than _%define_.
             commented_out: Whether the definition is commented out.
-            comment_out_style: Style of commenting out. See `CommentOutStyle`.
+            comment_out_style: Style of commenting out. See #CommentOutStyle.
             whitespace: Tuple of whitespace - (preceding the definition, preceding macro name,
                 preceding macro body, following the body).
             prefix: String preceding the start of the definition.
@@ -121,7 +126,7 @@ class MacroDefinition:
         Gets position of this macro definition in the spec file.
 
         Args:
-            container: `MacroDefinitions` instance that contains this macro definition.
+            container: #MacroDefinitions instance that contains this macro definition.
 
         Returns:
             Position expressed as line number (starting from 0).
@@ -131,6 +136,12 @@ class MacroDefinition:
         ) + len(self._preceding_lines)
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs lines that make up this macro definition, including preceding lines.
+
+        Returns:
+            List of reconstructed lines.
+        """
         result = self._preceding_lines.copy()
         ws = self._whitespace
         dnl = ""
@@ -179,6 +190,16 @@ class MacroDefinitions(UserList[MacroDefinition]):
         return f"MacroDefinitions({self.data!r}, {self._remainder!r})"
 
     def __contains__(self, name: object) -> bool:
+        """
+        Determines if there is a macro definition with the specified name.
+        Used to support attribute-style access, see `__getattr__()`.
+
+        Args:
+            name: Name of the macro to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         try:
             # use parent's __getattribute__() so this method can be called from __getattr__()
             data = super().__getattribute__("data")
@@ -222,12 +243,29 @@ class MacroDefinitions(UserList[MacroDefinition]):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a macro definition or a slice of macro definitions by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching #MacroDefinition instance, or a new #MacroDefinitions instance
+            in case of a slice.
+        """
         if isinstance(i, slice):
             return MacroDefinitions(self.data[i], self._remainder)
         else:
             return self.data[i]
 
     def __delitem__(self, i: Union[SupportsIndex, slice]) -> None:
+        """
+        Deletes a macro definition or a slice of macro definitions by position.
+
+        Args:
+            i: Index or slice.
+        """
+
         def delete(index):
             preceding_lines = self.data[index]._preceding_lines.copy()
             del self.data[index]
@@ -245,9 +283,25 @@ class MacroDefinitions(UserList[MacroDefinition]):
             delete(i)
 
     def copy(self) -> "MacroDefinitions":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def get(self, name: str, position: Optional[int] = None) -> MacroDefinition:
+        """
+        Gets a macro definition with the specified name. Equivalent to attribute-style
+        access (e.g. `macro_definitions.fedora`), but usable with names that aren't
+        valid Python identifiers.
+
+        Args:
+            name: Name of the macro to find.
+            position: Optional position in the spec file, see #MacroDefinitions.find().
+
+        Returns:
+            Matching #MacroDefinition instance.
+
+        Raises:
+            ValueError: If there is no match.
+        """
         return self.data[self.find(name, position)]
 
     def find(self, name: str, position: Optional[int] = None) -> int:
@@ -293,7 +347,7 @@ class MacroDefinitions(UserList[MacroDefinition]):
             lines: Lines to parse.
 
         Returns:
-            New instance of `MacroDefinitions` class.
+            New instance of #MacroDefinitions class.
         """
 
         def pop(lines):
@@ -385,10 +439,10 @@ class MacroDefinitions(UserList[MacroDefinition]):
             lines: Lines to parse.
             with_conditions: Whether to process conditions before parsing and populate
                 the `valid` attribute.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
 
         Returns:
-            New instance of `MacroDefinitions` class.
+            New instance of #MacroDefinitions class.
         """
         result = cls._parse(lines)
         if not with_conditions:
@@ -396,6 +450,12 @@ class MacroDefinitions(UserList[MacroDefinition]):
         return cls._parse(process_conditions(lines, result, context))
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs spec file lines from macro definitions.
+
+        Returns:
+            List of reconstructed lines.
+        """
         result = []
         for macro_definition in self.data:
             result.extend(macro_definition.get_raw_data())
