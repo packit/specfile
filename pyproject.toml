@@ -1,3 +1,6 @@
+[project]
+license = "MIT"
+
 [build-system]
 requires = [
     "setuptools>=45",

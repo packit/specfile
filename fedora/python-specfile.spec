@@ -62,6 +62,7 @@ sed -i 's/setuptools_scm\[toml\]>=7/setuptools_scm[toml]/' pyproject.toml
 
 
 %build
+%pyproject_verify_license
 %pyproject_wheel
 
 
