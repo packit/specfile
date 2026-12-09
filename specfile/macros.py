@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The global RPM macro context: inspecting (#Macros.dump()), expanding
+(#Macros.expand()) and defining/removing macros.
+"""
+
 import collections
 import functools
 import re
@@ -17,15 +22,37 @@ MAX_REMOVAL_RETRIES = 20
 
 
 class MacroLevel(IntEnum):
+    """
+    Level (source) of a macro definition, mirroring RPM's internal macro levels.
+    Lower values take precedence over higher ones when a macro is looked up.
+    """
+
     BUILTIN = -20
+    """Built into RPM itself."""
+
     DEFAULT = -15
+    """Defined by RPM's default configuration."""
+
     MACROFILES = -13
+    """Loaded from macro files (e.g. `/usr/lib/rpm/macros`, `~/.rpmmacros`)."""
+
     RPMRC = -11
+    """Loaded from `rpmrc` files."""
+
     CMDLINE = -7
+    """Defined on the command line."""
+
     TARBALL = -5
+    """Defined from a source tarball."""
+
     SPEC = -3
+    """Defined in the spec file itself."""
+
     OLDSPEC = -1
+    """Defined in the spec file, superseded by a later definition at the same level."""
+
     GLOBAL = 0
+    """Defined globally, e.g. via #Macros.define()."""
 
     @classmethod
     def _missing_(cls, value: object) -> Optional["MacroLevel"]:
@@ -43,7 +70,7 @@ class Macro(collections.abc.Hashable):
         name: Name of the macro.
         options: Options (parameters) of the macro.
         body: Macro body.
-        level: Macro level (source).
+        level: #MacroLevel (source).
         used: Indicates that the macro has been used (expanded).
     """
 
@@ -81,6 +108,11 @@ class Macro(collections.abc.Hashable):
 
 
 class Macros:
+    """
+    Class for working with RPM macros in the global (as opposed to spec file-local)
+    macro context, i.e. the one that `rpm` Python bindings operate on directly.
+    """
+
     @staticmethod
     def _parse(dump: List[str]) -> List[Macro]:
         """
@@ -91,7 +123,7 @@ class Macros:
                   to stderr, including newline characters.
 
         Returns:
-            List of `Macro` instances.
+            List of #Macro instances.
         """
         # last line contains only summary
         dump.pop()
@@ -132,7 +164,7 @@ class Macros:
         but only the last definition is listed.
 
         Returns:
-            List of `Macro` instances.
+            List of #Macro instances.
         """
         with capture_stderr() as stderr:
             rpm.expandMacro("%dump")
@@ -209,7 +241,7 @@ class Macros:
         Defines a macro in the global context.
 
         Removes all existing definitions first. It is not possible to define a macro
-        with options. The new macro will always have `MacroLevel.OLDSPEC` level.
+        with options. The new macro will always have #MacroLevel.OLDSPEC level.
 
         Args:
             macro: Macro name.

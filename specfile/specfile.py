@@ -1,6 +1,12 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The main entry point of the library: the #Specfile class, representing a spec file
+and providing context managers for structured access to its sections, tags, changelog,
+`%prep` macros and sources/patches.
+"""
+
 import copy
 import datetime
 import logging
@@ -64,6 +70,21 @@ class Specfile:
 
     Attributes:
         autosave: Whether to automatically save any changes made.
+
+    Example:
+    ```python
+    # no autosave, saving explicitly when needed
+    specfile = Specfile("test.spec")
+    ...
+    specfile.save()
+
+    # enabling autosave, changes are saved immediately after any modification
+    specfile = Specfile("test.spec", autosave=True)
+
+    # as a context manager, saving is performed at context exit
+    with Specfile("test.spec") as specfile:
+        ...
+    ```
     """
 
     ENCODING_ARGS: EncodingArgs = {"encoding": "utf8", "errors": "surrogateescape"}
@@ -81,8 +102,8 @@ class Specfile:
     ) -> None:
         """
         Initializes a specfile object. You can specify either a path to the spec file,
-        its content as a string or a file object representing it. `sourcedir` is optional
-        if `path` or a named `file` is provided and will be set to the parent directory.
+        its content as a string or a file object representing it. sourcedir is optional
+        if path or a named file is provided and will be set to the parent directory.
 
         Args:
             path: Path to the spec file.
@@ -97,6 +118,18 @@ class Specfile:
                 in tag values and sources included using the _%include_ directive.
             sanitize: Whether to remove potentially unsafe constructs such as shell expansions
                 and impure Lua macros before parsing and macro expansion.
+
+        Example:
+        ```python
+        # using an absolute path
+        specfile = Specfile("/tmp/test.spec")
+
+        # using a relative path and a different sourcedir
+        specfile = Specfile("test.spec", sourcedir="/tmp/sources")
+
+        # overriding macros loaded from system macro files
+        specfile = Specfile("test.spec", macros=[("fedora", "38"), ("dist", ".fc38")])
+        ```
         """
         # count mutually exclusive arguments
         if sum([file is not None, path is not None, content is not None]) > 1:
@@ -337,7 +370,7 @@ class Specfile:
         and macros defined in the spec file itself.
 
         Returns:
-            List of `Macro` objects.
+            List of #Macro objects.
         """
         self._parse(str(self))
         return Macros.dump()
@@ -362,7 +395,7 @@ class Specfile:
         Context manager for accessing macro definitions.
 
         Yields:
-            Macro definitions in the spec file as `MacroDefinitions` object.
+            Macro definitions in the spec file as #MacroDefinitions object.
         """
         with self.lines() as lines:
             macro_definitions = MacroDefinitions.parse(
@@ -379,7 +412,18 @@ class Specfile:
         Context manager for accessing spec file sections.
 
         Yields:
-            Spec file sections as `Sections` object.
+            Spec file sections as #Sections object.
+
+        Example:
+        ```python
+        with specfile.sections() as sections:
+            # replacing the content of a section
+            sections.prep = ["%autosetup -p1"]
+            # removing a section
+            del sections.changelog
+            # accessing a section with arguments
+            print(sections.get("package devel"))
+        ```
         """
         with self.lines() as lines:
             sections = Sections.parse(lines, context=self)
@@ -401,11 +445,23 @@ class Specfile:
         Context manager for accessing tags in a specified section.
 
         Args:
-            section: Name of the requested section or an existing `Section` instance.
+            section: Name of the requested section or an existing #Section instance.
                 Defaults to preamble.
 
         Yields:
-            Tags in the section as `Tags` object.
+            Tags in the section as #Tags object.
+
+        Example:
+        ```python
+        with specfile.tags() as tags:
+            # value of a tag by name
+            print(tags.url)
+            tags.url = "https://example.com"
+
+        # accessing tags in a subpackage section
+        with specfile.tags("package devel") as tags:
+            print(tags.requires)
+        ```
         """
         with self.sections() as sections:
             if isinstance(section, str):
@@ -424,11 +480,20 @@ class Specfile:
         Context manager for accessing changelog.
 
         Args:
-            section: Optional `Section` instance to be processed. If not set, the first
+            section: Optional #Section instance to be processed. If not set, the first
                 _%changelog_ section (if any) will be processed.
 
         Yields:
-            Spec file changelog as `Changelog` object or `None` if there is no _%changelog_ section.
+            Spec file changelog as #Changelog object or `None` if there is no _%changelog_ section.
+
+        Example:
+        ```python
+        with specfile.changelog() as changelog:
+            # most recent changelog entry
+            print(changelog[-1])
+            # removing the oldest entry
+            del changelog[0]
+        ```
         """
         with self.sections() as sections:
             if section is None:
@@ -451,7 +516,19 @@ class Specfile:
         Context manager for accessing _%prep_ section.
 
         Yields:
-            Spec file _%prep_ section as `Prep` object.
+            Spec file _%prep_ section as #Prep object, or `None` if there is no
+            _%prep_ section.
+
+        Example:
+        ```python
+        with specfile.prep() as prep:
+            # checking if %autosetup is being used
+            print("%autosetup" in prep)
+            # changing macro options
+            prep.autosetup.options.n = "%{srcname}-%{version}"
+            # adding a new %patch macro
+            prep.add_patch_macro(28, p=1, b=".test")
+        ```
         """
         with self.sections() as sections:
             try:
@@ -481,7 +558,16 @@ class Specfile:
             default_source_number_digits: Default number of digits in a source number.
 
         Yields:
-            Spec file sources as `Sources` object.
+            Spec file sources as #Sources object.
+
+        Example:
+        ```python
+        with specfile.sources() as sources:
+            # expanded location of the first source
+            print(sources[0].expanded_location)
+            # adding a source
+            sources.append("tests.tar.gz")
+        ```
         """
         with self.sections() as sections, self.tags() as tags:
             sourcelists = [
@@ -522,7 +608,16 @@ class Specfile:
             default_source_number_digits: Default number of digits in a source number.
 
         Yields:
-            Spec file patches as `Patches` object.
+            Spec file patches as #Patches object.
+
+        Example:
+        ```python
+        with specfile.patches() as patches:
+            # modifying location of the first patch
+            patches[0].location = "downstream.patch"
+            # inserting a patch with a specific number
+            patches.insert_numbered(999, "final.patch")
+        ```
         """
         with self.sections() as sections, self.tags() as tags:
             patchlists = [
@@ -622,6 +717,13 @@ class Specfile:
                 Macros will be expanded automatically. By default, the function
                 determines the appropriate value based on the spec file current
                 _%{epoch}_, _%{version}_, and _%{release}_ values.
+
+        Example:
+        ```python
+        # author is automatically determined if possible; this already honors
+        # autochangelog, so it's safe to call unconditionally
+        specfile.add_changelog_entry("- New upstream release 2.1")
+        ```
         """
         with self.sections() as sections:
             # there could be multiple changelog sections, update all of them
@@ -1055,6 +1157,13 @@ class Specfile:
             value: Requested new value.
             protected_entities: Regular expression specifying protected tags and macro definitions,
                 ensuring their values won't be updated.
+
+        Example:
+        ```python
+        # if Version is defined as "%{myversion}", this updates the myversion
+        # macro definition instead of turning Version into a literal value
+        specfile.update_tag("Version", "2.1")
+        ```
         """
         with self.tags() as tags:
             tag = getattr(tags, name)
@@ -1078,12 +1187,12 @@ class Specfile:
         """
         Updates spec file version.
 
-        If `prerelease_suffix_pattern` is not set, this method is equivalent
+        If prerelease_suffix_pattern is not set, this method is equivalent
         to calling `update_tag("Version", version)`.
-        If `prerelease_suffix_pattern` is set and the specified version matches it,
+        If prerelease_suffix_pattern is set and the specified version matches it,
         the detected pre-release suffix is prepended with '~' (any existing delimiter
         is removed) before updating Version to ensure proper sorting by RPM.
-        If `prerelease_suffix_macro` is also set and such macro definition exists,
+        If prerelease_suffix_macro is also set and such macro definition exists,
         it is commented out or uncommented accordingly before updating Version.
 
         Args:
@@ -1095,11 +1204,11 @@ class Specfile:
             prerelease_suffix_macro: Macro definition that controls whether spec file
                 version is a pre-release and contains the pre-release suffix.
                 To be commented out or uncommented accordingly.
-            comment_out_style: Style of commenting out `prerelease_suffix_macro`.
-                See `CommentOutStyle`. Defaults to `CommentOutStyle.DNL`.
+            comment_out_style: Style of commenting out prerelease_suffix_macro,
+                see #CommentOutStyle. Defaults to #CommentOutStyle.DNL.
 
         Raises:
-            SpecfileException: If `prerelease_suffix_pattern` is invalid.
+            SpecfileException: If prerelease_suffix_pattern is invalid.
         """
 
         def update_macro(prerelease_detected):
@@ -1165,6 +1274,13 @@ class Specfile:
         Tries to bump release. Follows the logic of `rpmdev-bumpspec`, first trying to update
         macro definitions that seem to define a release, then trying to update value
         of the Release tag.
+
+        Example:
+        ```python
+        # bumping release and adding a changelog entry in one go
+        specfile.bump_release()
+        specfile.add_changelog_entry("- Bumped release for test purposes")
+        ```
         """
         if self.has_autorelease:
             return

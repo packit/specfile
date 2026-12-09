@@ -1,6 +1,12 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The #ContextManager decorator that powers #Specfile's `sections()`/`tags()`/...
+methods: makes a generator function behave as a reentrant context manager and
+exposes its `content` without a `with` statement.
+"""
+
 import collections
 import contextlib
 import functools

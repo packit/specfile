@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+Spec file sections (`%prep`, `%build`, `%changelog`, subpackage `%package` sections, ...)
+and low-level, line-based access to their content.
+"""
+
 import collections
 import copy
 import re
@@ -33,7 +38,7 @@ class Section(collections.UserList):
 
     Attributes:
         name: Name of the section (without the leading '%').
-        options: Options of the section.
+        options: #Options of the section.
         data: List of lines forming the content of the section,
             not including newline characters.
     """
@@ -94,6 +99,15 @@ class Section(collections.UserList):
         pass
 
     def __getitem__(self, i):
+        """
+        Gets a line or a slice of lines by position.
+
+        Args:
+            i: Index or slice.
+
+        Returns:
+            Matching line, or a new #Section instance in case of a slice.
+        """
         if isinstance(i, slice):
             return Section(
                 self.name, self.options, self._delimiter, self._separator, self.data[i]
@@ -129,9 +143,17 @@ class Section(collections.UserList):
         return normalized_name in SCRIPT_SECTIONS | SIMPLE_SCRIPT_SECTIONS
 
     def copy(self) -> "Section":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs section lines, including the `%name options` header
+        unless this is the preamble.
+
+        Returns:
+            List of reconstructed lines.
+        """
         if self.normalized_id == PREAMBLE:
             return self.data
         return str(self).splitlines()
@@ -157,7 +179,8 @@ class Sections(UserList[Section]):
     ```
 
     Attributes:
-        data: List of individual sections. Preamble is expected to always be the first.
+        data: List of individual #Section instances. Preamble is expected to always be
+            the first.
     """
 
     def __str__(self) -> str:
@@ -168,6 +191,16 @@ class Sections(UserList[Section]):
         return f"Sections({self.data!r})"
 
     def __contains__(self, id: object) -> bool:
+        """
+        Determines if there is a section with the specified ID or name,
+        case-insensitively. Used to support attribute-style access, see #Sections.
+
+        Args:
+            id: ID or name of the section to look for.
+
+        Returns:
+            `True` if there is a match, `False` otherwise.
+        """
         try:
             # use parent's __getattribute__() so this method can be called from __getattr__()
             data = super().__getattribute__("data")
@@ -209,12 +242,45 @@ class Sections(UserList[Section]):
             raise AttributeError(id)
 
     def copy(self) -> "Sections":
+        """Creates a shallow copy of this instance."""
         return copy.copy(self)
 
     def get(self, id: str) -> Section:
+        """
+        Gets a section with the specified ID or name. Equivalent to attribute-style
+        access (e.g. `sections.changelog`), but usable with IDs that aren't valid
+        Python identifiers (e.g. a subpackage section with options, `package devel`).
+
+        Args:
+            id: ID or name of the section to find.
+
+        Returns:
+            Matching #Section instance.
+
+        Raises:
+            ValueError: If there is no match.
+
+        Example:
+        ```python
+        with specfile.sections() as sections:
+            print(sections.get('package devel'))
+        ```
+        """
         return self.data[self.find(id)]
 
     def find(self, id: str) -> int:
+        """
+        Finds a section with the specified ID or name, case-insensitively.
+
+        Args:
+            id: ID or name of the section to find.
+
+        Returns:
+            Index of the matching section.
+
+        Raises:
+            ValueError: If there is no match.
+        """
         id_lower = id.lower()
         for i, section in enumerate(self.data):
             if section.normalized_id == id_lower or section.normalized_name == id_lower:
@@ -230,7 +296,7 @@ class Sections(UserList[Section]):
             id: ID of the section (name and options, without the leading '%').
 
         Returns:
-            Existing or newly created section as an instance of `Section` class.
+            Existing or newly created section as an instance of #Section class.
         """
 
         def split_id(id):
@@ -262,10 +328,10 @@ class Sections(UserList[Section]):
 
         Args:
             lines: Lines to parse.
-            context: `Specfile` instance that defines the context for macro expansions.
+            context: #Specfile instance that defines the context for macro expansions.
 
         Returns:
-            New instance of `Sections` class.
+            New instance of #Sections class.
         """
 
         def expand(s):
@@ -338,6 +404,12 @@ class Sections(UserList[Section]):
         return cls(data)
 
     def get_raw_data(self) -> List[str]:
+        """
+        Reconstructs spec file lines from sections.
+
+        Returns:
+            List of reconstructed lines.
+        """
         result = []
         for section in self.data:
             result.extend(section.get_raw_data())

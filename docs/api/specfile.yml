@@ -11,6 +11,7 @@ loaders:
       - specfile.macros
       - specfile.options
       - specfile.prep
+      - specfile.sanitizer
       - specfile.sections
       - specfile.sourcelist
       - specfile.sources
@@ -24,9 +25,10 @@ processors:
   - type: crossref
   - type: processors.EscapeBracketsProcessor
 renderer:
-  type: docusaurus
+  type: processors.CrossrefCapableDocusaurusRenderer
   docs_base_path: docs
   relative_output_path: api
   markdown:
+    insert_header_anchors: true
     descriptive_class_title: false
     render_typehint_in_data_header: true
