@@ -1209,6 +1209,45 @@ def test_lua_unsafe_concatenation_bypass(code):
 @pytest.mark.parametrize(
     "code",
     [
+        # Lua's gsub replacement syntax turns %% into a literal percent.
+        'print(("x"):gsub("x", "%%x"):gsub("x", "") .. "(whoami)")',
+        # The generated value can also be stored before it is concatenated.
+        'local x=("x"):gsub("x", "%%x"):gsub("x", ""); print(x .. "(whoami)")',
+        # A replacement can create the complete expansion prefix directly.
+        'print(("x"):gsub("x", "%%(whoami)"))',
+    ],
+)
+def test_lua_unsafe_gsub_expansion_construction(code):
+    assert not Sanitizer.is_lua_safe(code)
+
+
+def test_lua_gsub_expansion_construction_removed_by_sanitize():
+    value = '%{lua:print(("x"):gsub("x", "%%x"):gsub("x", "") .. "(whoami)")}'
+    sanitized, converted, removed = Sanitizer.sanitize(value)
+    assert sanitized == "%{nil}"
+    assert converted == 0
+    assert removed == 1
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # date's %% escape emits a literal percent at runtime.
+        'print(os.date("%%(whoami)"))',
+        'print(os.date("%%{lua:os.execute(\\"id\\")}"))',
+    ],
+)
+def test_lua_unsafe_date_expansion_construction(code):
+    assert not Sanitizer.is_lua_safe(code)
+
+
+def test_lua_unsafe_escaped_percent_concatenation():
+    assert not Sanitizer.is_lua_safe('print("\\037x" .. "(whoami)")')
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
         # string.sub can extract % from a string
         'print(string.sub("% ", 1, 1) .. "(whoami)")',
         # colon variant
@@ -1222,6 +1261,83 @@ def test_lua_unsafe_concatenation_bypass(code):
     ],
 )
 def test_lua_unsafe_string_extraction_bypass(code):
+    assert not Sanitizer.is_lua_safe(code)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # string.match can extract a percent from an otherwise harmless value.
+        'print(string.match("%x", "^(.)") .. "(whoami)")',
+        'print(("%x"):match("^(.)") .. "(whoami)")',
+    ],
+)
+def test_lua_unsafe_string_match_percent_bypass(code):
+    assert not Sanitizer.is_lua_safe(code)
+
+
+def test_lua_unsafe_string_gmatch_percent_bypass():
+    assert not Sanitizer.is_lua_safe(
+        'for c in string.gmatch("%x", "(.)") do print(c .. "(whoami)") end'
+    )
+
+
+def test_lua_unsafe_gsub_capture_percent_bypass():
+    assert not Sanitizer.is_lua_safe('print(("%x"):gsub("(.)x", "%1") .. "(whoami)")')
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # A replacement can turn a benign-looking %x prefix into %(...).
+        'print(string.gsub("%xwhoami)", "x", "("))',
+        'print(("%xwhoami)"):gsub("x", "("))',
+    ],
+)
+def test_lua_unsafe_gsub_static_percent_bypass(code):
+    assert not Sanitizer.is_lua_safe(code)
+
+
+def test_lua_unsafe_gsub_alias_bypass():
+    assert not Sanitizer.is_lua_safe(
+        'local g=string.gsub; print(g("%xwhoami)", "x", "("))'
+    )
+
+
+def test_lua_unsafe_table_concat_gsub_bypass():
+    assert not Sanitizer.is_lua_safe(
+        'print(table.concat({"%xwhoami)"}, ""):gsub("x", "("))'
+    )
+
+
+def test_lua_unsafe_escaped_percent_gsub_bypass():
+    assert not Sanitizer.is_lua_safe('print(string.gsub("\\037xwhoami)", "x", "("))')
+
+
+def test_lua_unsafe_date_percent_transform_bypass():
+    assert not Sanitizer.is_lua_safe('print(os.date("%%xwhoami)"):gsub("x", "(") )')
+
+
+def test_lua_unsafe_format_percent_transform_bypass():
+    assert not Sanitizer.is_lua_safe(
+        'print(string.format("%%dwhoami)"):gsub("d", "(") )'
+    )
+
+
+def test_lua_unsafe_date_percent_alias_bypass():
+    assert not Sanitizer.is_lua_safe(
+        'local d=os.date; print(d("%%xwhoami)"):gsub("x", "(") )'
+    )
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'local d = os.date(\n "%%xwhoami)")\nprint(d:gsub("x", "("))',
+        'local a = ("x"):gsub(\n "x", "%%x")\nprint(a:gsub("x", "(whoami)"))',
+    ],
+)
+def test_lua_unsafe_multiline_percent_construction(code):
     assert not Sanitizer.is_lua_safe(code)
 
 
