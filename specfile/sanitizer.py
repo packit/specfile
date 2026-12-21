@@ -154,6 +154,25 @@ _LUA_DOTTED_RE = re.compile(r"\b([a-zA-Z_]\w*)\s*\.\s*([a-zA-Z_]\w*)")
 _LUA_COLON_UNSAFE_METHOD_RE = re.compile(r":\s*(dump|char|sub|find|reverse|rep)\s*\(")
 _LUA_IDENT_RE = re.compile(r"\b([a-zA-Z_]\w*)\b")
 
+# A Lua gsub replacement uses ``%%`` to emit a literal percent sign.  A
+# percent sign can subsequently become an RPM shell/macro expansion, even
+# when neither the replacement nor the final expansion syntax is present in
+# the source text.  Keep ordinary sanitizer-generated gsub calls working, but
+# reject flows where that generated percent can be combined or transformed.
+_LUA_DYNAMIC_RPM_SYNTAX_RE = re.compile(
+    r"(?:\:|\.)gsub\s*\(.*?%%.*?\)" r"|\bos\s*\.\s*date\s*\(.*?%%\s*[([{]",
+    re.DOTALL,
+)
+_LUA_GSUB_PERCENT_RE = re.compile(r"(?:\:|\.)gsub\s*\(.*?%.*?\)", re.DOTALL)
+_LUA_STATIC_PERCENT_GSUB_RE = re.compile(
+    r"(?:string\s*\.\s*gsub\s*\(\s*[\"']%|(?<![\w.])\(\s*[\"']%[^\"']*[\"']\s*\)"
+    r"\s*:\s*(?:gsub|match|gmatch)\s*\()"
+)
+_LUA_GSUB_ALIAS_RE = re.compile(r"\b(?:local\s+)?\w+\s*=\s*string\s*\.\s*gsub\b")
+_LUA_TABLE_PERCENT_RE = re.compile(r"\btable\s*\.\s*concat\s*\(\s*\{[^}]*[\"']%")
+_LUA_DATE_PERCENT_RE = re.compile(r"\bos\s*\.\s*date\b.*?%%", re.DOTALL)
+_LUA_FORMAT_PERCENT_RE = re.compile(r"\bstring\s*\.\s*format\s*\(.*?%%", re.DOTALL)
+
 _FORMAT_CALL_RE = re.compile(r"(?:\bstring\s*\.\s*format|:\s*format)\s*\(")
 _FORMAT_LITERAL_ARG_RE = re.compile(r'\s*"([^"\\]*(?:\\.[^"\\]*)*)"')
 _SAFE_FORMAT_SPEC_RE = re.compile(r"%%|%[-+ #0]*\d*\.?\d*[diouxXeEfgG]")
@@ -1075,11 +1094,14 @@ class Sanitizer:
 
         stripped = strip_lua_comments(code)
         string_spans = []
+        has_escaped_percent = False
         for m in _LUA_STRING_LITERAL_RE.finditer(stripped):
             content = m.group(0)[1:-1]
             if _UNSAFE_LUA_STRING_CONTENT_RE.search(content):
                 return False
             decoded = decode_lua_escapes(content)
+            if "%" in decoded and "%" not in content:
+                has_escaped_percent = True
             if _UNSAFE_LUA_STRING_CONTENT_RE.search(decoded):
                 return False
             if decoded.endswith("%"):
@@ -1096,6 +1118,36 @@ class Sanitizer:
             return False
         if _LUA_COLON_UNSAFE_METHOD_RE.search(stripped):
             return False
+        if has_escaped_percent and ".." in stripped:
+            return False
+        if has_escaped_percent and re.search(r"(?:\:|\.)gsub\s*\(", code):
+            return False
+        if _LUA_DYNAMIC_RPM_SYNTAX_RE.search(code) and (
+            ".." in stripped
+            or len(re.findall(r"(?:\:|\.)gsub\s*\(", code)) > 1
+            or re.search(r"%%\s*[([{]", code) is not None
+            or re.search(r"\bos\s*\.\s*date\s*\(.*?%%\s*[([{]", code, re.DOTALL)
+            is not None
+        ):
+            return False
+        if _LUA_GSUB_PERCENT_RE.search(code) and ".." in stripped:
+            return False
+        if _LUA_STATIC_PERCENT_GSUB_RE.search(code):
+            return False
+        if _LUA_GSUB_ALIAS_RE.search(code):
+            return False
+        if _LUA_TABLE_PERCENT_RE.search(code) and re.search(
+            r"(?:\:|\.)\s*(?:gsub|match|gmatch)\s*\(", code
+        ):
+            return False
+        if _LUA_DATE_PERCENT_RE.search(code) and re.search(
+            r"(?:\:|\.)\s*(?:gsub|match|gmatch)\s*\(|\.\.", code
+        ):
+            return False
+        if _LUA_FORMAT_PERCENT_RE.search(code) and re.search(
+            r"(?:\:|\.)\s*(?:gsub|match|gmatch)\s*\(|\.\.", code
+        ):
+            return False
         for m in _RPM_EXPAND_REF_RE.finditer(stripped):
             if not _RPM_EXPAND_SAFE_CALL_RE.match(stripped, m.end()):
                 return False
@@ -1108,6 +1160,8 @@ class Sanitizer:
                     "char",
                     "sub",
                     "find",
+                    "match",
+                    "gmatch",
                     "reverse",
                     "rep",
                 ):
