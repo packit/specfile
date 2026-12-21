@@ -1,6 +1,11 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""
+The low-level bridge to RPM's own spec file parser (`rpm.spec`), including the
+dummy-source workaround used by `force_parse`.
+"""
+
 import contextlib
 import copy
 import hashlib
@@ -80,6 +85,14 @@ class SpecParser:
         return f"SpecParser({self.sourcedir!r}, {self.macros!r}, {self.force_parse!r})"
 
     def id(self) -> int:
+        """
+        Identity of this instance, used as part of the parse cache key (see `parse()`)
+        so that a new instance never reuses a stale cached result from a deleted one
+        that happened to get the same `id()`.
+
+        Returns:
+            Identity of this instance.
+        """
         return id(self)
 
     def __deepcopy__(self, memo: Dict[int, Any]) -> "SpecParser":

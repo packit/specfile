@@ -1,6 +1,8 @@
 # Copyright Contributors to the Packit project.
 # SPDX-License-Identifier: MIT
 
+"""Pretty-printing of `__repr__()` output, used via the `formatted` decorator."""
+
 import ast
 import functools
 import sys
